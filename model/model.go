@@ -118,3 +118,8 @@ type CommonSetup struct {
     DeletedBy    null.Int64  `json:"deleted_by" db:"deleted_by" swaggertype:"integer"`
     DeletedDate  null.String `json:"deleted_date" db:"deleted_date" swaggertype:"string"`
 }
+
+type Quote struct {
+    Id    string `json:"id"`
+    Price int    `json:"price"`
+}

@@ -9,12 +9,13 @@ import (
     "html/template"
     "os"
     "os/signal"
-    "syscall"
     "smrp/config"
+    "smrp/cron"
     "smrp/database"
     _ "smrp/docs"
     "smrp/router"
     "smrp/utils"
+    "syscall"
 
     "github.com/go-playground/validator/v10"
     swaggo "github.com/gofiber/contrib/v3/swaggo"
@@ -44,7 +45,18 @@ func main() {
     )
     defer runLogFile.Close()
     utils.SetLogger(runLogFile)
+    kafkaWriter := utils.NewKafkaWriter()
+    defer kafkaWriter.Close()
+    utils.SetKafkaWriter(kafkaWriter)
     port := config.Config("port")
+    cron.CronStatus = "STOP"
+
+    if !fiber.IsChild() {
+        cron.SetupCron()
+        go cron.StartConsumer(context.Background())
+        defer cron.ShutdownCron()
+    }
+    
     app := fiber.New(fiber.Config{
         StructValidator: &utils.StructValidator{Xvalidate: validator.New()},
         ErrorHandler: func(c fiber.Ctx, err error) error {

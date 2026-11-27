@@ -4,6 +4,7 @@ import (
     "bytes"
     "context"
     "fmt"
+    "log"
     "os"
     "reflect"
     "regexp"
@@ -17,6 +18,7 @@ import (
     "github.com/guregu/null/v6"
     "github.com/nleeper/goment"
     "github.com/rs/zerolog"
+    "github.com/segmentio/kafka-go"
     "github.com/xuri/excelize/v2"
     "github.com/ztrue/tracerr"
     "go.mongodb.org/mongo-driver/v2/bson"
@@ -35,6 +37,12 @@ func (v *StructValidator) Validate(out any) error {
 var (
     Logger  zerolog.Logger
     iLogger zerolog.Logger
+    KafkaWriter *kafka.Writer
+)
+
+const (
+	KafkaBroker = "localhost:9092"
+	KafkaTopic  = "quote-requests"
 )
 
 func SetLogger(runLogFile *os.File) {
@@ -42,6 +50,35 @@ func SetLogger(runLogFile *os.File) {
     Logger = zerolog.New(multi).Level(zerolog.ErrorLevel).With().Timestamp().Caller().Logger()
 
     iLogger = zerolog.New(os.Stdout).Level(zerolog.DebugLevel).With().Timestamp().Logger()
+}
+
+func SetKafkaWriter(writer *kafka.Writer) {
+    KafkaWriter = writer
+}
+
+func NewKafkaWriter() *kafka.Writer {
+	return &kafka.Writer{
+		Addr:                   kafka.TCP(KafkaBroker),
+		Topic:                  KafkaTopic,
+		Balancer:               &kafka.LeastBytes{},
+		AllowAutoTopicCreation: true, // Creates topic automatically if it doesn't exist
+		WriteTimeout:           10 * time.Second,
+	}
+}
+
+func PublishMessage(key, value []byte) error {
+	msg := kafka.Message{
+		Key:   key,
+		Value: value,
+		Time:  time.Now(),
+	}
+
+	err := KafkaWriter.WriteMessages(context.Background(), msg)
+	if err != nil {
+		log.Printf("Failed to write message to Kafka: %v", err)
+		return err
+	}
+	return nil
 }
 
 func GetValidationErrors(errs validator.ValidationErrors) error {
